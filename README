@@ -1,63 +1,104 @@
-README: Minimalist Local Image-to-Video Generator (HunyuanVideo + ComfyUI API)
+README: Minimalist Local Image-to-Video Generator (SVD + ComfyUI API for 6GB VRAM)
 📌 Project Overview
 
-This project provides a dead-simple, local GUI and backend pipeline to generate Image-to-Video VFX (like sudden explosions or object transformations) using a local RTX 4080 (12GB VRAM).
+This project provides a dead-simple, local GUI and backend pipeline to generate Image-to-Video VFX (like sudden explosions or object transformations) optimized strictly for an NVIDIA RTX 4050 (6GB VRAM) laptop.
 
-The core philosophy is zero bloat, pure functionality. It bypasses the complex ComfyUI node interface by using its background API server, controlled via a lightweight Python script and a single-page HTML web interface.
+To prevent Out-Of-Memory (OOM) errors, the pipeline uses Stable Video Diffusion (SVD-XT) running in FP8 precision with strict VRAM paging. It bypasses the complex ComfyUI node interface via its background API server, controlled by a lightweight Python script and a single-page HTML web interface.
 🛠️ System Requirements & Architecture
 
     OS: Windows 10/11
 
-    Hardware: NVIDIA RTX 4080 (12GB VRAM) + CUDA Drivers installed.
+    Hardware: NVIDIA RTX 4050 (6GB VRAM) + CUDA Drivers installed.
 
-    Backend engine: ComfyUI Portable (running headless/background).
+    Backend engine: ComfyUI Portable (running headless with low-VRAM optimizations).
 
     Frontend: Single-page HTML/JS (Vanilla, no frameworks) communicating via HTTP/WebSockets to the local Python bridge.
 
-[ Web UI (HTML/JS) ] <---> [ Python API Bridge (main.py) ] <---> [ ComfyUI Backend Server (Port 8188) ]
+[ Web UI (HTML/JS) ] <---> [ Python API Bridge (main.py) ] <---> [ ComfyUI Backend (Port 8188) --lowvram]
 
 🚀 Step-by-Step Implementation Guide (For Code Agent)
-Step 1: ComfyUI Headless Environment Setup
+Step 1: ComfyUI Low-VRAM Environment Setup
 
     Download the ComfyUI Portable Windows ZIP and extract it to C:\ComfyUI_windows_portable\.
 
-    Download and place the following weights in their exact directories:
+    Download the optimized SVD model and place it in the exact directory:
 
-        Model: hunyuan_video_image_to_video_720p_bf16.safetensors -> ComfyUI/models/diffusion_models/
-
-        VAE: hunyuan_video_vae_bf16.safetensors -> ComfyUI/models/vae/
-
-        Text Encoders: clip_l.safetensors & llava_llama3_vision.safetensors -> ComfyUI/models/text_encoders/
+        Model: svd_xt.safetensors (SVD-XT 25-frame model) -> Place inside ComfyUI/models/checkpoints/
 
 Step 2: Backend Implementation (main.py)
 
 Create a lightweight Flask or FastAPI Python backend (main.py) inside the portable folder. This script must:
 
-    Expose an endpoint POST /generate that receives an image file and a prompt string.
+    Expose an endpoint POST /generate that receives an image file and a motion/prompt parameter.
 
     Save the uploaded image temporarily.
 
-    Inject the image path and prompt into the HunyuanVideo ComfyUI workflow JSON.
+    Inject the dynamic image path into the SVD ComfyUI workflow JSON.
 
     Send the JSON payload to http://127.0.0.1:8188/prompt.
 
-    Listen via WebSockets or poll the ComfyUI history to know when the generation finishes, then locate the output .mp4/.gif in ComfyUI/output/ and return it to the frontend.
+    Listen via WebSockets or poll the ComfyUI history to know when the generation finishes, then locate the output .mp4 in ComfyUI/output/ and return it to the frontend.
 
-Core JSON Workflow Payload to map inside Python:
+Core JSON Workflow Payload (Optimized for SVD 6GB VRAM):
 JSON
 
 {
-  "1": {"inputs": {"model_name": "hunyuan_video_image_to_video_720p_bf16.safetensors"}, "class_type": "HunyuanVideoModelLoader"},
-  "2": {"inputs": {"vae_name": "hunyuan_video_vae_bf16.safetensors"}, "class_type": "HunyuanVideoVAELoader"},
-  "3": {"inputs": {"clip_name1": "clip_l.safetensors", "clip_name2": "llava_llama3_vision.safetensors"}, "class_type": "DualCLIPLoader"},
-  "4": {"inputs": {"image": "DYNAMIC_IMAGE_PATH"}, "class_type": "LoadImage"},
-  "5": {"inputs": {"text": "DYNAMIC_PROMPT_TEXT", "clip": ["3", 0]}, "class_type": "CLIPTextEncode"},
-  "6": {"inputs": {"seed": 42, "steps": 20, "cfg": 6.0, "sampler_name": "euler", "scheduler": "normal", "denoise": 1.0, "model": ["1", 0], "positive": ["5", 0], "negative": ["5", 0], "latent_image": ["7", 0]}, "class_type": "KSampler"},
-  "7": {"inputs": {"width": 720, "height": 1280, "length": 33, "batch_size": 1, "image": ["4", 0]}, "class_type": "HunyuanVideoImageToLatent"},
-  "8": {"inputs": {"samples": ["6", 0], "vae": ["2", 0]}, "class_type": "VAEDecode"},
-  "9": {"inputs": {"images": ["8", 0], "filename_prefix": "EdicionLoca_IA"}, "class_type": "SaveVideo"}
+  "1": {
+    "inputs": {
+      "ckpt_name": "svd_xt.safetensors"
+    },
+    "class_type": "ImageOnlyCheckpointLoader"
+  },
+  "2": {
+    "inputs": {
+      "width": 512,
+      "height": 512,
+      "video_frames": 25,
+      "motion_bucket_id": 120,
+      "fps": 12,
+      "augmentation_level": 0.0,
+      "image": ["3", 0]
+    },
+    "class_type": "SVD_img2vid_Conditioning"
+  },
+  "3": {
+    "inputs": {
+      "image": "DYNAMIC_IMAGE_PATH"
+    },
+    "class_type": "LoadImage"
+  },
+  "4": {
+    "inputs": {
+      "seed": 42,
+      "steps": 20,
+      "cfg": 2.5,
+      "sampler_name": "euler",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": ["1", 0],
+      "positive": ["2", 0],
+      "negative": ["2", 1],
+      "latent_image": ["2", 2]
+    },
+    "class_type": "KSampler"
+  },
+  "5": {
+    "inputs": {
+      "samples": ["4", 0],
+      "vae": ["1", 1]
+    },
+    "class_type": "VAEDecode"
+  },
+  "6": {
+    "inputs": {
+      "images": ["5", 0],
+      "filename_prefix": "EdicionLoca_SVD"
+    },
+    "class_type": "SaveVideo"
+  }
 }
 
+(Note: SVD doesn't use standard text prompts directly like a T2I model; it guides the creation through the image conditioning node using the motion_bucket_id [higher values = more chaotic motion/explosions]. The agent can expose this value as a slider in the front-end labeled "Intensidad del Efecto").
 Step 3: Minimalist Frontend (index.html)
 
 Build a naked HTML page. No CSS frameworks allowed (Tailwind/Bootstrap), use native styling.
@@ -65,7 +106,7 @@ Required Elements:
 
     <input type="file" id="imageInput" accept="image/*"> (To upload the source frame).
 
-    <textarea id="promptInput"> (Default text: "A sudden cinematic explosion, realistic fireball, smoke and sparks").
+    <input type="range" id="motionInput" min="50" max="255" value="150"> (Slider to control explosion/motion intensity).
 
     <button id="generateBtn"> (Triggers the POST request to main.py).
 
@@ -75,13 +116,14 @@ Required Elements:
 
 Step 4: Automation Script (RUN.bat)
 
-Create a single-click execution file to boot the ecosystem automatically.
+Create a single-click execution file to boot the ecosystem automatically with aggressive VRAM optimization flags.
 Fragmento de código
 
 @echo off
-echo Starting Backend Engine (ComfyUI Headless)...
-start "" "python_embeds\python.exe" "ComfyUI\main.py" --cpu --listen 127.0.0.1 --port 8188
-timeout /t 5
+echo Starting Backend Engine (ComfyUI Headless - 6GB VRAM Mode)...
+:: Crucial flags: --lowvram forces aggressive memory clearing, --fp8_e4m3fn compresses weights to fit 6GB.
+start "" "python_embeds\python.exe" "ComfyUI\main.py" --lowvram --fp8_e4m3fn --listen 127.0.0.1 --port 8188
+timeout /t 8
 
 echo Starting Python API Bridge and UI...
 start "" "python_embeds\python.exe" "main.py"
@@ -90,8 +132,8 @@ pause
 
 🛑 Strict Guardrails for the AI Agent
 
-    Keep it simple: Do not add user authentication, databases, history tracking, or complex queues. One generation at a time is perfectly fine.
+    Resolution Cap: Do not allow resolutions higher than 512x512 or 576x1024 (vertical) in the backend payload. Anything higher will trigger a CUDA Out of Memory crash on the RTX 4050.
 
-    VRAM Optimization: Ensure the Python script runs ComfyUI with the hardware optimizations needed for 12GB VRAM (--cpu flag for UI/server management is fine, but execution nodes must leverage cuda).
+    Strict VRAM Arguments: The execution parameters --lowvram and --fp8_e4m3fn in the batch file are mandatory. Do not optimize them out.
 
-    Error Handling: If ComfyUI is not running or throws an out-of-memory error, catch it gracefully and display it in the #status div of the HTML frontend.
+    No Bloat: Keep the Python bridge purely functional without databases or user queues. One render at a time.

@@ -1,0 +1,57 @@
+{
+  "1": {
+    "inputs": {
+      "ckpt_name": "svd_xt.safetensors"
+    },
+    "class_type": "ImageOnlyCheckpointLoader"
+  },
+  "2": {
+    "inputs": {
+      "width": 512,
+      "height": 512,
+      "video_frames": 25,
+      "motion_bucket_id": 120,
+      "fps": 12,
+      "augmentation_level": 0.0,
+      "init_image": ["3", 0],
+      "vae": ["1", 2],
+      "clip_vision": ["1", 1]
+    },
+    "class_type": "SVD_img2vid_Conditioning"
+  },
+  "3": {
+    "inputs": {
+      "image": "DYNAMIC_IMAGE_PATH"
+    },
+    "class_type": "LoadImage"
+  },
+  "4": {
+    "inputs": {
+      "seed": 42,
+      "steps": 20,
+      "cfg": 2.5,
+      "sampler_name": "euler",
+      "scheduler": "karras",
+      "denoise": 1.0,
+      "model": ["1", 0],
+      "positive": ["2", 0],
+      "negative": ["2", 1],
+      "latent_image": ["2", 2]
+    },
+    "class_type": "KSampler"
+  },
+  "5": {
+    "inputs": {
+      "samples": ["4", 0],
+      "vae": ["1", 2]
+    },
+    "class_type": "VAEDecode"
+  },
+  "6": {
+    "inputs": {
+      "images": ["5", 0],
+      "filename_prefix": "EdicionLoca_SVD_frames"
+    },
+    "class_type": "SaveImage"
+  }
+}

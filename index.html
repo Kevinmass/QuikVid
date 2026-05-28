@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>QuikVid — Generador de Video Local</title>
+  <style>
+    /* ---- Reset & Base ---- */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                   "Helvetica Neue", Arial, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    /* ---- Container ---- */
+    .container {
+      width: 100%;
+      max-width: 640px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 32px 28px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: #f0f6fc;
+    }
+
+    .subtitle {
+      font-size: 0.85rem;
+      color: #8b949e;
+      margin-bottom: 24px;
+    }
+
+    /* ---- Form elements ---- */
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 500;
+      margin-bottom: 6px;
+      color: #c9d1d9;
+    }
+
+    /* File input — styled as a button area */
+    .file-upload-wrapper {
+      position: relative;
+      border: 2px dashed #30363d;
+      border-radius: 8px;
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s;
+      background: #0d1117;
+    }
+    .file-upload-wrapper:hover,
+    .file-upload-wrapper.dragover {
+      border-color: #58a6ff;
+    }
+    .file-upload-wrapper input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+    .file-upload-icon {
+      font-size: 2rem;
+      margin-bottom: 8px;
+      display: block;
+    }
+    .file-upload-text {
+      font-size: 0.9rem;
+      color: #8b949e;
+    }
+    .file-upload-text strong {
+      color: #58a6ff;
+    }
+    .file-name {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: #7ee787;
+      display: none;
+    }
+
+    /* ---- Slider ---- */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .slider-row input[type="range"] {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 3px;
+      background: #30363d;
+      outline: none;
+    }
+    .slider-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #58a6ff;
+      cursor: pointer;
+      border: 2px solid #0d1117;
+    }
+    .slider-row input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #58a6ff;
+      cursor: pointer;
+      border: 2px solid #0d1117;
+    }
+    .slider-value {
+      min-width: 40px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 1rem;
+      color: #58a6ff;
+    }
+    .slider-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: #8b949e;
+      margin-top: 4px;
+    }
+
+    /* ---- Button ---- */
+    .btn-generate {
+      display: block;
+      width: 100%;
+      padding: 14px 0;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #ffffff;
+      background: linear-gradient(135deg, #238636, #2ea043);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      letter-spacing: 0.02em;
+    }
+    .btn-generate:hover:not(:disabled) {
+      opacity: 0.9;
+    }
+    .btn-generate:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    .btn-generate:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* ---- Status ---- */
+    .status-bar {
+      margin-top: 16px;
+      padding: 12px 16px;
+      border-radius: 8px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      font-size: 0.85rem;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-dot.idle   { background: #8b949e; }
+    .status-dot.loading { background: #d29922; animation: pulse 0.8s infinite; }
+    .status-dot.success { background: #3fb950; }
+    .status-dot.error   { background: #f85149; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%      { opacity: 0.4; }
+    }
+
+    /* ---- Video Result ---- */
+    .video-container {
+      margin-top: 20px;
+      display: none;
+    }
+    .video-container video {
+      width: 100%;
+      border-radius: 8px;
+      border: 1px solid #30363d;
+      background: #000;
+    }
+    .video-container .video-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .btn-download {
+      flex: 1;
+      padding: 10px 0;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: #ffffff;
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      cursor: pointer;
+      text-align: center;
+      text-decoration: none;
+      transition: background 0.2s;
+    }
+    .btn-download:hover {
+      background: #30363d;
+    }
+
+    /* ---- Divider ---- */
+    hr {
+      border: none;
+      border-top: 1px solid #30363d;
+      margin: 20px 0;
+    }
+
+    /* ---- Advanced toggles ---- */
+    .advanced-toggle {
+      font-size: 0.8rem;
+      color: #8b949e;
+      cursor: pointer;
+      user-select: none;
+    }
+    .advanced-toggle:hover {
+      color: #58a6ff;
+    }
+    .advanced-options {
+      display: none;
+      margin-top: 16px;
+    }
+    .advanced-options.visible {
+      display: block;
+    }
+    .advanced-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .advanced-grid .form-group {
+      margin-bottom: 0;
+    }
+    .advanced-grid input {
+      width: 100%;
+      padding: 8px 10px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #c9d1d9;
+      font-size: 0.85rem;
+    }
+    .advanced-grid input:focus {
+      outline: none;
+      border-color: #58a6ff;
+    }
+
+    /* ---- Responsive ---- */
+    @media (max-width: 480px) {
+      .container { padding: 20px 16px; }
+      h1 { font-size: 1.3rem; }
+      .advanced-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>QuikVid</h1>
+  <p class="subtitle">Generador de Imagen a Video (SVD &middot; Local &middot; 6GB VRAM)</p>
+
+  <!-- Image Upload -->
+  <div class="form-group">
+    <label for="imageInput">Imagen de origen</label>
+    <div class="file-upload-wrapper" id="dropZone">
+      <input type="file" id="imageInput" accept="image/*" />
+      <span class="file-upload-icon">🖼️</span>
+      <span class="file-upload-text">
+        Arrastra una imagen aquí o <strong>selecciona</strong> un archivo
+      </span>
+      <div class="file-name" id="fileName"></div>
+    </div>
+  </div>
+
+  <!-- Motion Slider -->
+  <div class="form-group">
+    <label for="motionInput">Intensidad del Efecto (<span id="motionLabel">120</span>)</label>
+    <div class="slider-row">
+      <input type="range" id="motionInput" min="50" max="255" value="120" />
+      <span class="slider-value" id="motionValue">120</span>
+    </div>
+    <div class="slider-labels">
+      <span>Suave</span>
+      <span>Explosivo</span>
+    </div>
+  </div>
+
+  <!-- Advanced Options -->
+  <div class="advanced-toggle" id="advancedToggle">⚙️ Opciones avanzadas</div>
+  <div class="advanced-options" id="advancedOptions">
+    <div class="advanced-grid">
+      <div class="form-group">
+        <label for="seedInput">Seed</label>
+        <input type="number" id="seedInput" value="42" min="0" max="999999" />
+      </div>
+      <div class="form-group">
+        <label for="stepsInput">Pasos</label>
+        <input type="number" id="stepsInput" value="20" min="10" max="50" />
+      </div>
+      <div class="form-group">
+        <label for="cfgInput">CFG Scale</label>
+        <input type="number" id="cfgInput" value="2.5" min="1.0" max="10.0" step="0.1" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Generate Button -->
+  <button class="btn-generate" id="generateBtn" disabled>Generar Video</button>
+
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <span class="status-dot idle" id="statusDot"></span>
+    <span id="statusText">Estado: Inactivo</span>
+  </div>
+
+  <!-- Result Video -->
+  <div class="video-container" id="videoContainer">
+    <video id="resultVideo" controls playsinline></video>
+    <div class="video-actions">
+      <a class="btn-download" id="downloadBtn" download="quikvid_output.mp4">⬇ Descargar</a>
+      <button class="btn-download" id="resetBtn">🔄 Nueva generación</button>
+    </div>
+  </div>
+
+  <hr />
+  <p style="text-align:center;font-size:0.75rem;color:#8b949e;">
+    QuikVid &mdash; Procesamiento local &middot; Sin cola &middot; Una generación a la vez
+  </p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // -----------------------------------------------------------------------
+  // DOM References
+  // -----------------------------------------------------------------------
+  const imageInput     = document.getElementById("imageInput");
+  const dropZone       = document.getElementById("dropZone");
+  const fileName       = document.getElementById("fileName");
+  const motionInput    = document.getElementById("motionInput");
+  const motionValue    = document.getElementById("motionValue");
+  const motionLabel    = document.getElementById("motionLabel");
+  const seedInput      = document.getElementById("seedInput");
+  const stepsInput     = document.getElementById("stepsInput");
+  const cfgInput       = document.getElementById("cfgInput");
+  const generateBtn    = document.getElementById("generateBtn");
+  const statusDot      = document.getElementById("statusDot");
+  const statusText     = document.getElementById("statusText");
+  const videoContainer = document.getElementById("videoContainer");
+  const resultVideo    = document.getElementById("resultVideo");
+  const downloadBtn    = document.getElementById("downloadBtn");
+  const resetBtn       = document.getElementById("resetBtn");
+  const advancedToggle = document.getElementById("advancedToggle");
+  const advancedOptions = document.getElementById("advancedOptions");
+
+  // -----------------------------------------------------------------------
+  // State
+  // -----------------------------------------------------------------------
+  let selectedFile   = null;
+  let isProcessing   = false;
+  let lastVideoUrl   = null;
+
+  // -----------------------------------------------------------------------
+  // Set Status Helper
+  // -----------------------------------------------------------------------
+  function setStatus(state, message) {
+    statusDot.className = "status-dot " + state;
+    statusText.textContent = "Estado: " + message;
+  }
+
+  // -----------------------------------------------------------------------
+  // File Handling
+  // -----------------------------------------------------------------------
+  function handleFile(file) {
+    if (!file || !file.type.startsWith("image/")) {
+      setStatus("error", "Por favor selecciona un archivo de imagen válido.");
+      return;
+    }
+    selectedFile = file;
+    fileName.textContent = "✅ " + file.name;
+    fileName.style.display = "block";
+    generateBtn.disabled = false;
+    setStatus("idle", "Listo para generar. Imagen: " + file.name);
+  }
+
+  imageInput.addEventListener("change", function (e) {
+    if (e.target.files.length > 0) {
+      handleFile(e.target.files[0]);
+    }
+  });
+
+  // Drag & Drop support
+  dropZone.addEventListener("dragover", function (e) {
+    e.preventDefault();
+    dropZone.classList.add("dragover");
+  });
+  dropZone.addEventListener("dragleave", function () {
+    dropZone.classList.remove("dragover");
+  });
+  dropZone.addEventListener("drop", function (e) {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    if (e.dataTransfer.files.length > 0) {
+      handleFile(e.dataTransfer.files[0]);
+      // Sync the file input
+      const dt = new DataTransfer();
+      dt.items.add(e.dataTransfer.files[0]);
+      imageInput.files = dt.files;
+    }
+  });
+
+  // -----------------------------------------------------------------------
+  // Motion Slider Synchronization
+  // -----------------------------------------------------------------------
+  motionInput.addEventListener("input", function () {
+    const v = this.value;
+    motionValue.textContent = v;
+    motionLabel.textContent = v;
+  });
+
+  // -----------------------------------------------------------------------
+  // Advanced Options Toggle
+  // -----------------------------------------------------------------------
+  advancedToggle.addEventListener("click", function () {
+    advancedOptions.classList.toggle("visible");
+    this.textContent = advancedOptions.classList.contains("visible")
+      ? "⚙️ Ocultar opciones avanzadas"
+      : "⚙️ Opciones avanzadas";
+  });
+
+  // -----------------------------------------------------------------------
+  // Generation
+  // -----------------------------------------------------------------------
+  generateBtn.addEventListener("click", async function () {
+    if (isProcessing || !selectedFile) return;
+
+    // Reset video display
+    videoContainer.style.display = "none";
+    lastVideoUrl = null;
+
+    // Update UI state
+    isProcessing = true;
+    generateBtn.disabled = true;
+    setStatus("loading", "Generando video... (esto puede tomar varios minutos)");
+
+    // Build FormData
+    const formData = new FormData();
+    formData.append("image", selectedFile);
+    formData.append("motion", motionInput.value);
+    formData.append("seed", seedInput.value || "42");
+    formData.append("steps", stepsInput.value || "20");
+    formData.append("cfg", cfgInput.value || "2.5");
+
+    try {
+      const response = await fetch("/generate", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (data.status === "ok" && data.video_url) {
+        lastVideoUrl = data.video_url;
+        resultVideo.src = data.video_url;
+        downloadBtn.href = data.video_url;
+        videoContainer.style.display = "block";
+        setStatus("success", "¡Video generado exitosamente!");
+      } else {
+        setStatus("error", data.message || "Error desconocido del servidor.");
+      }
+    } catch (err) {
+      setStatus("error", "Error de conexión: " + err.message);
+    } finally {
+      isProcessing = false;
+      generateBtn.disabled = !selectedFile;
+    }
+  });
+
+  // -----------------------------------------------------------------------
+  // Reset / New Generation
+  // -----------------------------------------------------------------------
+  resetBtn.addEventListener("click", function () {
+    videoContainer.style.display = "none";
+    resultVideo.src = "";
+    selectedFile = null;
+    imageInput.value = "";
+    fileName.textContent = "";
+    fileName.style.display = "none";
+    generateBtn.disabled = true;
+    setStatus("idle", "Inactivo. Selecciona una imagen para comenzar.");
+  });
+
+  // -----------------------------------------------------------------------
+  // Initial Status
+  // -----------------------------------------------------------------------
+  setStatus("idle", "Inactivo. Selecciona una imagen para comenzar.");
+
+  // Check backend connectivity on page load
+  fetch("/status")
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      if (data.status === "ok") {
+        setStatus("idle", "Backend conectado. Selecciona una imagen.");
+      }
+    })
+    .catch(function () {
+      setStatus("error", "No se pudo conectar con el backend (main.py).");
+    });
+})();
+</script>
+</body>
+</html>
